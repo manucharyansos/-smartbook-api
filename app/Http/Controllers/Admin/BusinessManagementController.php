@@ -68,6 +68,7 @@ class BusinessManagementController extends Controller
             ] : null);
             $business->setAttribute('subscription_summary', $sub ? [
                 'status' => $sub->computedStatus(),
+                'ends_at' => $sub->deadline()?->toISOString(),
                 'billing_cycle' => $sub->billing_cycle,
                 'trial_ends_at' => optional($sub->trial_ends_at)->toISOString(),
                 'current_period_ends_at' => optional($sub->current_period_ends_at)->toISOString(),
@@ -209,7 +210,9 @@ class BusinessManagementController extends Controller
                     'created_at' => $business->created_at?->toISOString(),
                 ],
                 'subscription' => $sub ? [
-                    'status' => $sub->status,
+                    'status' => $sub->computedStatus(),
+                    'ends_at' => $sub->deadline()?->toISOString(),
+                    'can_extend_trial' => $sub->canExtendTrial(),
                     'billing_cycle' => $sub->billing_cycle ?? 'monthly',
                     'trial_ends_at' => optional($sub->trial_ends_at)->toISOString(),
                     'current_period_starts_at' => optional($sub->current_period_starts_at)->toISOString(),
@@ -394,6 +397,7 @@ class BusinessManagementController extends Controller
         ]);
 
         $plan = Plan::where('code', $request->plan_code)->firstOrFail();
+        $this->ensurePlanFitsBusiness($plan, $business);
 
         $subscription = $business->subscription;
         if (!$subscription) {
@@ -423,28 +427,31 @@ class BusinessManagementController extends Controller
             'days' => 'required|integer|min:1|max:90',
         ]);
 
-        $subscription = $business->subscription;
-        if (!$subscription) {
-            return response()->json(['message' => 'Business has no subscription'], 404);
-        }
+        \Illuminate\Support\Facades\DB::transaction(function () use ($business, $request) {
+            $subscription = $business->subscription()->lockForUpdate()->first();
+            if (!$subscription) {
+                abort(404, 'Business has no subscription');
+            }
 
-        $newTrialEnd = $subscription->trial_ends_at
-            ? $subscription->trial_ends_at->copy()->addDays((int) $request->days)
-            : now()->addDays((int) $request->days);
+            abort_unless($subscription->canExtendTrial(), 422, 'Այս բաժանորդագրության փորձաշրջանը հնարավոր չէ երկարաձգել։');
+            $now = now();
+            $base = $subscription->trial_ends_at?->gt($now) ? $subscription->trial_ends_at : $now;
+            $newTrialEnd = $base->copy()->addDays((int) $request->days);
 
-        $subscription->update([
-            'trial_ends_at' => $newTrialEnd,
-            'status' => 'trialing',
-        ]);
+            $subscription->update([
+                'trial_ends_at' => $newTrialEnd,
+                'status' => 'trialing',
+            ]);
 
-        AdminLog::create([
-            'admin_id' => $request->user()->id,
-            'action' => 'extend_trial',
-            'model_type' => Business::class,
-            'model_id' => $business->id,
-            'new_values' => ['trial_days_added' => $request->days],
-            'ip_address' => $request->ip(),
-        ]);
+            AdminLog::create([
+                'admin_id' => $request->user()->id,
+                'action' => 'extend_trial',
+                'model_type' => Business::class,
+                'model_id' => $business->id,
+                'new_values' => ['trial_days_added' => $request->days],
+                'ip_address' => $request->ip(),
+            ]);
+        });
 
         return response()->json(['message' => 'Trial extended successfully']);
     }
@@ -617,3 +624,4 @@ class BusinessManagementController extends Controller
         ]);
     }
 }
+

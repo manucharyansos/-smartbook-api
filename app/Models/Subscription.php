@@ -148,6 +148,23 @@ class Subscription extends Model
         return false;
     }
 
+    public function deadline(): ?\Carbon\CarbonInterface
+    {
+        if ($this->status === self::STATUS_TRIALING) return $this->trial_ends_at;
+        if ($this->status === self::STATUS_ACTIVE) return $this->current_period_ends_at;
+
+        return collect([$this->trial_ends_at, $this->current_period_ends_at])
+            ->filter()->sortByDesc(fn ($date) => $date->getTimestamp())->first();
+    }
+
+    public function canExtendTrial(): bool
+    {
+        return in_array($this->status, [self::STATUS_TRIALING, self::STATUS_EXPIRED], true)
+            && !$this->current_period_ends_at?->isFuture()
+            && ($this->status === self::STATUS_TRIALING ||
+                ($this->trial_ends_at && $this->deadline()->equalTo($this->trial_ends_at)));
+    }
+
     public function computedStatus(): string
     {
         // convert active->expired if period ended
@@ -160,3 +177,4 @@ class Subscription extends Model
         return $this->status;
     }
 }
+

@@ -25,3 +25,8 @@ Schedule::command('vizit:prune-site-events')->dailyAt('04:10')->onOneServer();
 
 // No-op until REVIEWS_REQUEST_EMAILS=true.
 Schedule::command('reviews:send-requests')->hourlyAt(17)->withoutOverlapping()->onOneServer();
+
+
+Schedule::command('subscriptions:notify-expiry')
+    ->timezone('Asia/Yerevan')->hourlyAt(5)->between('10:00', '18:30')
+    ->withoutOverlapping(55)->onOneServer();
