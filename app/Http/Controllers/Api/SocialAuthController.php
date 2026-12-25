@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\NewBusinessRegistered;
 use App\Mail\OwnerRegistered;
 use App\Models\Business;
 use App\Models\BusinessCategory;
@@ -777,6 +778,8 @@ class SocialAuthController extends Controller
                 'exception' => $e::class,
             ]);
         }
+
+        NewBusinessRegistered::notifyTeam($user);
     }
 
     private function fetchProviderUser(string $provider, string $authorizationCode): array

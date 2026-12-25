@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Mail\NewBusinessRegistered;
 use App\Mail\OwnerRegistered;
 use App\Models\Business;
 use App\Models\BusinessCategory;
@@ -340,6 +341,7 @@ class AuthController extends Controller
             report($e);
             // Registration must still succeed when mail delivery is temporarily unavailable.
         }
+        NewBusinessRegistered::notifyTeam($user);
 
         $token = $user->createToken('api')->plainTextToken;
 

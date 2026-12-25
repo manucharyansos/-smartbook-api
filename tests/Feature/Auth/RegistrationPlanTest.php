@@ -1,5 +1,6 @@
 <?php
 
+use App\Mail\NewBusinessRegistered;
 use App\Models\Business;
 use App\Models\BusinessCategory;
 use App\Models\Plan;
@@ -153,6 +154,21 @@ it('registers without an address, asks for it in setup, and publishes only after
         ->and((bool) $business->is_marketplace_visible)->toBeTrue();
     $this->getJson('/api/public/businesses')->assertOk()->assertJsonFragment(['slug' => $business->slug]);
     $this->getJson('/api/public/businesses/map')->assertOk()->assertJsonMissing(['slug' => $business->slug]);
+});
+
+it('tells the Vizit team about a new business', function () {
+    config(['mail.admin_address' => 'team@example.com']);
+    registrationPlan();
+
+    $this->postJson('/api/auth/register', registrationPayload())->assertSuccessful();
+
+    Mail::assertSent(NewBusinessRegistered::class, function (NewBusinessRegistered $mail) {
+        $mail->assertSeeInHtml('Plan Test Studio');
+        $mail->assertSeeInHtml('tel:+37498408879', false);
+        $mail->assertSeeInHtml('https://wa.me/37498408879', false);
+
+        return $mail->hasTo('team@example.com') && $mail->hasReplyTo('owner@example.com');
+    });
 });
 
 it('refuses half a map point', function () {

@@ -38,14 +38,18 @@ class ContactRequestController extends Controller
             'legal_acceptance_user_agent' => mb_substr((string) $request->userAgent(), 0, 1024),
         ]);
 
-        // Queue admin email so the public contact form stays fast.
+        // Sent at once, like the booking codes: on a server without a queue worker
+        // a queued message would never reach us.
         try {
             $adminAddress = config('mail.admin_address');
             if ($adminAddress) {
-                Mail::to($adminAddress)->queue(new ContactRequestReceived($contactRequest));
+                Mail::to($adminAddress)->send(new ContactRequestReceived($contactRequest));
             }
         } catch (\Throwable $e) {
-            Log::error('Failed to queue contact email', ['error' => $e->getMessage()]);
+            Log::error('Failed to send the contact email', [
+                'contact_request_id' => $contactRequest->id,
+                'exception' => $e::class,
+            ]);
         }
 
         return response()->json([
