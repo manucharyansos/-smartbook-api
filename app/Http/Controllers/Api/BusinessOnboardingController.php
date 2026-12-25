@@ -26,6 +26,16 @@ class BusinessOnboardingController extends Controller
             return response()->json(['message' => 'Նշեք տարածքի մեկ ժամվա վարձը։'], 422);
         }
 
+        // Sign-up no longer asks for the address, and a public page without one is of no use to a client.
+        $hasAddress = trim((string) $business->address) !== ''
+            || $business->locations()->whereNotNull('address')->where('address', '!=', '')->exists();
+        if (!$hasAddress) {
+            return response()->json([
+                'message' => 'Նշեք բիզնեսի հասցեն, որպեսզի հաճախորդներն իմանան՝ ուր գալ։',
+                'code' => 'address_required',
+            ], 422);
+        }
+
         $updates = ['is_onboarding_completed' => true, 'is_public' => true];
         if (Schema::hasColumn('businesses', 'is_public_profile_enabled')) $updates['is_public_profile_enabled'] = true;
         if (Schema::hasColumn('businesses', 'is_marketplace_visible')) $updates['is_marketplace_visible'] = true;

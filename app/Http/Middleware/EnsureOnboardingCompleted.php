@@ -45,6 +45,12 @@ class EnsureOnboardingCompleted
             return true;
         }
 
+        // The address and the map point are a setup step, not a part of sign-up.
+        if (($path === 'api/business/locations' && $method === 'POST')
+            || ($method === 'PATCH' && preg_match('~^api/business/locations/\d+$~', $path) === 1)) {
+            return true;
+        }
+
         if ($path === 'api/business/onboarding-status' && $method === 'GET') {
             return true;
         }

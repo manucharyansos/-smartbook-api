@@ -156,11 +156,9 @@ class AuthController extends Controller
         $data = $request->validate([
             'business_name' => ['required','string','min:2','max:120'],
             'business_phone' => ['required','string','max:40'],
-            'business_address' => ['required','string','max:255'],
+            ...\App\Support\BusinessSignupRules::location($request->input('vertical') ?? $request->input('business_type')),
             'business_city' => ['nullable','string','max:120'],
             'business_district' => ['nullable','string','max:120'],
-            'latitude' => ['required','numeric','between:-90,90'],
-            'longitude' => ['required','numeric','between:-180,180'],
             'business_type' => ['nullable','string','in:beauty,dental,salon,clinic,services,healthcare,rentals'],
             'vertical' => ['nullable','string','in:services,healthcare,rentals'],
             'business_category_id' => ['nullable','integer','exists:business_categories,id'],
@@ -258,7 +256,7 @@ class AuthController extends Controller
 
             $primaryLocation = $business->locations()->create([
                 'name' => $business->name,
-                'address' => $data['business_address'],
+                'address' => $data['business_address'] ?? null,
                 'city' => $data['business_city'] ?? null,
                 'district' => $data['business_district'] ?? null,
                 'latitude' => $data['latitude'] ?? null,

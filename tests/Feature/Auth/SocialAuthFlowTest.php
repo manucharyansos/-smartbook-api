@@ -293,7 +293,7 @@ it('completes Facebook client authentication using the server-side code exchange
     ]);
 });
 
-it('creates a complete business and primary location through Google registration', function () {
+it('creates a complete business and primary location through Google registration', function (array $place) {
     socialAuthPlan();
     $category = BusinessCategory::query()->updateOrCreate([
         'slug' => 'beauty-salon',
@@ -359,19 +359,17 @@ it('creates a complete business and primary location through Google registration
         'code' => $frontendQuery['code'],
         'business_name' => 'Social Beauty Studio',
         'business_phone' => '098408879',
-        'business_address' => 'Երևան, Ամիրյան փողոց 1',
+        'latitude' => 40.179186,
     ])
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['latitude', 'longitude']);
+        ->assertJsonValidationErrors('longitude');
     $this->assertDatabaseCount('businesses', 0);
 
     $exchange = $this->postJson('/api/auth/social/exchange', [
         'code' => $frontendQuery['code'],
         'business_name' => 'Social Beauty Studio',
         'business_phone' => '098408879',
-        'business_address' => 'Երևան, Ամիրյան փողոց 1',
-        'latitude' => 40.179186,
-        'longitude' => 44.513134,
+        ...$place,
         'business_category_slug' => 'beauty-salon',
     ]);
 
@@ -387,14 +385,14 @@ it('creates a complete business and primary location through Google registration
         'id' => $businessId,
         'name' => 'Social Beauty Studio',
         'phone' => '+37498408879',
-        'address' => 'Երևան, Ամիրյան փողոց 1',
+        'address' => $place['business_address'] ?? null,
         'business_category_id' => $category->id,
     ]);
     $this->assertDatabaseHas('business_locations', [
         'business_id' => $businessId,
-        'address' => 'Երևան, Ամիրյան փողոց 1',
-        'latitude' => 40.179186,
-        'longitude' => 44.513134,
+        'address' => $place['business_address'] ?? null,
+        'latitude' => $place['latitude'] ?? null,
+        'longitude' => $place['longitude'] ?? null,
         'phone' => '+37498408879',
         'is_primary' => true,
     ]);
@@ -407,4 +405,7 @@ it('creates a complete business and primary location through Google registration
         'show_in_public_team' => true,
         'is_bookable' => true,
     ]);
-});
+})->with([
+    'address given at sign-up' => [['business_address' => 'Երևան, Ամիրյան փողոց 1', 'latitude' => 40.179186, 'longitude' => 44.513134]],
+    'address left for the setup step' => [[]],
+]);

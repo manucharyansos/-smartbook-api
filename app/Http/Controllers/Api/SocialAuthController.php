@@ -298,9 +298,9 @@ class SocialAuthController extends Controller
             $businessData = $request->validate([
                 'business_name' => ['required', 'string', 'min:2', 'max:120'],
                 'business_phone' => ['required', 'string', 'max:40'],
-                'business_address' => ['required', 'string', 'max:255'],
-                'latitude' => ['required', 'numeric', 'between:-90,90'],
-                'longitude' => ['required', 'numeric', 'between:-180,180'],
+                ...\App\Support\BusinessSignupRules::location(
+                    $preview['pending_business_registration']['business_type'] ?? null
+                ),
                 'business_category_id' => ['nullable', 'integer', 'exists:business_categories,id'],
                 'business_category_slug' => ['nullable', 'string', 'max:120'],
                 'custom_category_name' => ['nullable', 'string', 'max:120'],
@@ -538,7 +538,7 @@ class SocialAuthController extends Controller
                 'business_category_id' => $category?->id,
                 'custom_category_name' => $customCategoryName,
                 'phone' => $data['business_phone'],
-                'address' => trim($data['business_address']),
+                'address' => trim((string) ($data['business_address'] ?? '')) ?: null,
                 'status' => 'active',
                 'show_staff' => $vertical !== BusinessVertical::RENTALS,
                 'show_services' => $vertical !== BusinessVertical::RENTALS,
@@ -547,8 +547,8 @@ class SocialAuthController extends Controller
             $location = $business->locations()->create([
                 'name' => $businessName,
                 'address' => $business->address,
-                'latitude' => $data['latitude'],
-                'longitude' => $data['longitude'],
+                'latitude' => $data['latitude'] ?? null,
+                'longitude' => $data['longitude'] ?? null,
                 'phone' => $business->phone,
                 'is_primary' => true,
                 'is_active' => true,
@@ -604,13 +604,9 @@ class SocialAuthController extends Controller
             return true;
         }
 
-        $primaryLocation = $business->locations()->where('is_primary', true)->first();
-
+        // The address and the map point are added in the setup step, not at sign-up.
         return trim((string) $business->phone) === ''
-            || trim((string) $business->address) === ''
-            || !$primaryLocation
-            || $primaryLocation->latitude === null
-            || $primaryLocation->longitude === null;
+            || !$business->locations()->where('is_primary', true)->exists();
     }
 
     private function providerName(array $providerUser, string $fallback): string
@@ -702,7 +698,7 @@ class SocialAuthController extends Controller
                 'name' => trim($data['business_name']),
                 'slug' => $this->uniqueBusinessSlug(trim($data['business_name']), (int) $business->id),
                 'phone' => $data['business_phone'],
-                'address' => trim($data['business_address']),
+                'address' => trim((string) ($data['business_address'] ?? '')) ?: $business->address,
             ];
             if ($hasCategorySelection) {
                 $businessData['business_category_id'] = $category?->id;
@@ -716,8 +712,8 @@ class SocialAuthController extends Controller
             $locationData = [
                 'name' => $business->name,
                 'address' => $business->address,
-                'latitude' => $data['latitude'],
-                'longitude' => $data['longitude'],
+                'latitude' => $data['latitude'] ?? $location?->latitude,
+                'longitude' => $data['longitude'] ?? $location?->longitude,
                 'phone' => $business->phone,
                 'is_primary' => true,
                 'is_active' => true,

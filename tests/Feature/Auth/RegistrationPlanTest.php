@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Business;
 use App\Models\BusinessCategory;
 use App\Models\Plan;
 use Illuminate\Support\Facades\Mail;
@@ -128,27 +129,49 @@ it('rejects hidden or sales-assisted plans during self-service registration', fu
     $this->assertDatabaseCount('businesses', 0);
 });
 
-it('requires the address before registration creates a business', function () {
+it('registers without an address, asks for it in setup, and publishes only after it is given', function () {
+    registrationPlan();
+    $payload = registrationPayload();
+    unset($payload['business_address'], $payload['latitude'], $payload['longitude']);
+
+    $token = $this->postJson('/api/auth/register', $payload)->assertSuccessful()->json('token');
+    $business = Business::query()->sole();
+    $location = $business->locations()->sole();
+    expect($business->address)->toBeNull()->and($location->address)->toBeNull()->and($location->latitude)->toBeNull();
+
+    $this->withToken($token);
+    $this->postJson('/api/business/complete-onboarding')
+        ->assertUnprocessable()->assertJsonPath('code', 'address_required');
+    expect((bool) $business->fresh()->is_onboarding_completed)->toBeFalse();
+
+    // The map point is optional: without it the business is listed but not shown on the map.
+    $this->patchJson("/api/business/locations/{$location->id}", ['address' => 'Երևան, Աբովյան 10'])->assertOk();
+    $this->postJson('/api/business/complete-onboarding')->assertOk();
+    $business->refresh();
+    expect($business->address)->toBe('Երևան, Աբովյան 10')
+        ->and((bool) $business->is_onboarding_completed)->toBeTrue()
+        ->and((bool) $business->is_marketplace_visible)->toBeTrue();
+    $this->getJson('/api/public/businesses')->assertOk()->assertJsonFragment(['slug' => $business->slug]);
+    $this->getJson('/api/public/businesses/map')->assertOk()->assertJsonMissing(['slug' => $business->slug]);
+});
+
+it('refuses half a map point', function () {
     registrationPlan();
 
-    $this->postJson('/api/auth/register', registrationPayload([
-        'business_address' => '',
-    ]))
+    $this->postJson('/api/auth/register', registrationPayload(['longitude' => null]))
         ->assertUnprocessable()
-        ->assertJsonValidationErrors('business_address');
+        ->assertJsonValidationErrors('longitude');
 
     $this->assertDatabaseCount('businesses', 0);
 });
 
-it('requires map coordinates before registration creates a business', function () {
-    registrationPlan();
-
+it('still needs the address and the map point of a rental space, whose setup has no map', function () {
     $this->postJson('/api/auth/register', registrationPayload([
-        'latitude' => null,
-        'longitude' => null,
+        'business_type' => 'rentals', 'vertical' => 'rentals',
+        'business_address' => '', 'latitude' => null, 'longitude' => null,
     ]))
         ->assertUnprocessable()
-        ->assertJsonValidationErrors(['latitude', 'longitude']);
+        ->assertJsonValidationErrors(['business_address', 'latitude', 'longitude']);
 
     $this->assertDatabaseCount('businesses', 0);
 });
