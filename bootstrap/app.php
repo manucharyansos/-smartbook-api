@@ -5,6 +5,7 @@ use App\Http\Middleware\EnforceFourDigitBookingOtp;
 use App\Http\Middleware\EnsureBusinessIsBillable;
 use App\Http\Middleware\PreventRepeatBusinessTrial;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ThrottleRequestsPerRoute;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -22,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToGroup('api', PreventRepeatBusinessTrial::class);
 
         $middleware->alias([
+            'throttle' => ThrottleRequestsPerRoute::class,
             'ensure.billable' => EnsureBusinessIsBillable::class,
             'ensure.seat' => App\Http\Middleware\EnsureSeatAvailable::class,
             'ensure.feature' => App\Http\Middleware\EnsureFeatureEnabled::class,
