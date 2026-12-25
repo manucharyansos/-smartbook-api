@@ -80,6 +80,26 @@ class ScheduleWindowService
         return $starts->isEmpty() || $ends->isEmpty() ? null : ['start' => $starts->first(), 'end' => $ends->last()];
     }
 
+    /**
+     * Gives the business-wide hours to every open day that still had the previous ones; a day with
+     * hours of its own keeps them. Clients can book only where the weekly schedule and the
+     * business-wide hours overlap, so changing one alone hides working time.
+     */
+    public function followBusinessHours(Business $business, ?string $previousStart, ?string $previousEnd): void
+    {
+        $previous = [$this->time($previousStart) ?: '09:00', $this->time($previousEnd) ?: '18:00'];
+        $current = [$this->time($business->work_start), $this->time($business->work_end)];
+        if (!$current[0] || !$current[1] || $current === $previous || !$this->hasStructuredSchedule($business)) return;
+
+        $ids = DB::table('business_working_hours')->where('business_id', $business->id)->where('is_closed', false)
+            ->get(['id', 'start', 'end'])
+            ->filter(fn ($row) => [$this->time($row->start), $this->time($row->end)] === $previous)
+            ->pluck('id');
+
+        DB::table('business_working_hours')->whereIn('id', $ids)
+            ->update(['start' => $current[0], 'end' => $current[1], 'updated_at' => now()]);
+    }
+
     private function businessRule(Business $business, Carbon $day): array
     {
         $rule = [

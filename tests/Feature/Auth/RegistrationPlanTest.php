@@ -4,6 +4,7 @@ use App\Mail\NewBusinessRegistered;
 use App\Models\Business;
 use App\Models\BusinessCategory;
 use App\Models\Plan;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 
 function registrationPlan(array $overrides = []): Plan
@@ -154,6 +155,32 @@ it('registers without an address, asks for it in setup, and publishes only after
         ->and((bool) $business->is_marketplace_visible)->toBeTrue();
     $this->getJson('/api/public/businesses')->assertOk()->assertJsonFragment(['slug' => $business->slug]);
     $this->getJson('/api/public/businesses/map')->assertOk()->assertJsonMissing(['slug' => $business->slug]);
+});
+
+it('offers clients the hours the owner chose in setup', function () {
+    registrationPlan();
+    $this->withToken($this->postJson('/api/auth/register', registrationPayload())->assertSuccessful()->json('token'));
+    $business = Business::query()->sole();
+    $service = $this->postJson('/api/services', [
+        'name' => 'Manicure', 'duration_minutes' => 60, 'price' => 5000, 'is_active' => true, 'currency' => 'AMD',
+    ])->assertSuccessful();
+    $serviceId = $service->json('data.id') ?? $business->services()->sole()->id;
+
+    // Sunday is closed at sign-up; Saturday has hours of its own.
+    $this->putJson('/api/schedule', ['days' => [['weekday' => 6, 'is_closed' => false, 'start' => '10:00', 'end' => '15:00']]])->assertOk();
+    $this->patchJson('/api/business/settings', ['work_start' => '11:00', 'work_end' => '21:00'])->assertOk();
+    $this->postJson('/api/business/complete-onboarding')->assertOk();
+
+    $slots = function (int $weekday) use ($business, $serviceId) {
+        $date = now('Asia/Yerevan')->next($weekday)->toDateString();
+        $times = collect($this->getJson("/api/public/businesses/{$business->fresh()->slug}/availability?service_id={$serviceId}&date={$date}")
+            ->assertOk()->json('data'))->map(fn ($slot) => substr($slot['starts_at'], 11, 5))->sort()->values();
+
+        return [$times->first(), $times->last()];
+    };
+    expect($slots(Carbon::WEDNESDAY))->toBe(['11:00', '20:00'])
+        ->and($slots(Carbon::SATURDAY))->toBe(['11:00', '14:00'])
+        ->and($slots(Carbon::SUNDAY))->toBe([null, null]);
 });
 
 it('tells the Vizit team about a new business', function () {

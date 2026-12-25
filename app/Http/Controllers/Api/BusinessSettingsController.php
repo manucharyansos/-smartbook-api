@@ -163,7 +163,9 @@ class BusinessSettingsController extends Controller
         }
 
         if ($business->isRental()) { $updates['show_staff'] = false; $updates['show_services'] = false; }
+        [$previousStart, $previousEnd] = [$business->work_start, $business->work_end];
         $business->update($updates);
+        app(\App\Services\ScheduleWindowService::class)->followBusinessHours($business, $previousStart, $previousEnd);
 
         // The public link follows the name; the previous link keeps opening the business.
         // A reserved link (e.g. "test") is replaced on the next save, or the business stays hidden.
